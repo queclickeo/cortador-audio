@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="description" content="Cortador de audio por silencios v2 (QueClickeo). Para personas y para IAs: ver la sección Para IAs o window.cortador.">
+<title>Cortador de audio por silencios</title>
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#10315a;--line:#24507f;--ink:#ffffff;--soft:#b9d3ea;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:820px;margin:0 auto;padding:20px 16px 80px}
+h1{font-weight:300;font-size:clamp(30px,7vw,44px);line-height:1.05;margin:8px 0 10px}
+h2{font-size:20px;margin:0 0 8px;font-weight:700}
+p{margin:0 0 10px}
+.soft{color:var(--soft)}.small{font-size:14px}
+section{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:16px;margin:16px 0}
+button,.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:9px 13px;border-radius:10px;border:1px solid var(--line);background:#163d6b;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;position:relative}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.pri{background:var(--pink);border-color:var(--pink);color:#fff}
+.sky{background:var(--sky);border-color:var(--sky);color:#0a2540}
+.rec{background:#e0234e!important;border-color:#e0234e!important;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.75}}
+@media (prefers-reduced-motion:reduce){.rec{animation:none}}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.btn input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center}
+#drop.on{border-color:var(--sky);background:#0d2c50}
+#wave{width:100%;height:120px;display:block;margin-top:12px;border-radius:8px;background:#071b31;cursor:pointer;touch-action:manipulation}
+label.sl{display:block;margin-top:12px;font-size:14px;color:var(--soft)}
+input[type=range]{width:100%;height:40px;accent-color:var(--pink)}
+input[type=text],input[type=number],input[type=url],select,textarea{font:inherit;font-size:15px;background:#071b31;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px;width:100%}
+input[type=number]{width:110px}
+textarea{min-height:64px;resize:vertical}
+.seg{background:#0d2c50;border:1px solid var(--line);border-left:5px solid var(--sky);border-radius:12px;padding:12px;margin:10px 0}
+.seg.alt{border-left-color:var(--pink)}
+.seg.sel{box-shadow:0 0 0 2px var(--sky)}
+.seg .hd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--soft)}
+.seg .hd b{color:var(--ink);font-size:16px}
+.grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px}
+@media (min-width:640px){.grid{grid-template-columns:1fr 2fr}}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--pink);color:#fff;margin-left:6px}
+.msg{font-size:14px;margin-top:8px;color:var(--soft)}
+.msg.err{color:#ffb3c6}.msg.ok{color:#bff0c8}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--sky);font-weight:600;min-height:40px;display:flex;align-items:center}
+pre{white-space:pre-wrap;word-break:break-word;background:#071b31;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;max-height:320px;overflow:auto}
+code{font-size:13px;color:var(--sky)}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 6px;border-bottom:1px solid var(--line);font-size:14px;color:var(--soft);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.adj{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.adj label{font-size:13px;color:var(--soft);display:flex;flex-direction:column;gap:4px}
+audio{width:100%;margin-top:10px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<main>
+<h1>Cortador de audio por silencios</h1>
+<p class="soft">Subí cualquier audio (o video) y la página lo corta sola donde encuentra silencios. Después podés escuchar cada corte, ponerle nombre y texto, regrabarlo con tu voz o cambiarlo por otro audio (por ejemplo de ElevenLabs), y bajar los cortes o el audio armado. Lo puede usar una persona o una IA. Todo pasa en este navegador: no se sube nada a ningún lado.</p>
+
+<div class="top" id="top"><span id="topNom">Sin audio cargado</span><span id="topCnt"></span></div>
+
+<section id="s1">
+  <h2>1. Cargá el audio</h2>
+  <div id="drop">
+    <p class="small soft">Arrastrá el archivo acá, o elegilo. Sirve MP3, WAV, M4A, OGG, WEBM y también videos MP4.</p>
+    <div class="row" style="justify-content:center">
+      <label class="btn pri" data-accion="elegir-archivo">Elegir audio o video<input id="fileIn" type="file" accept="audio/*,video/*,.wav,.mp3,.m4a,.ogg,.webm,.mp4,.mov"></label>
+      <button id="recAll" data-accion="grabar-toma">● Grabar una toma</button>
+    </div>
+  </div>
+  <details>
+    <summary>Cargar desde un link</summary>
+    <p class="small soft">Pegá el link directo a un archivo de audio. Funciona solo si el sitio donde está el archivo lo permite.</p>
+    <div class="row"><input id="urlIn" type="url" placeholder="https://..." aria-label="Link del audio"><button id="urlBtn" data-accion="cargar-link">Cargar</button></div>
+  </details>
+  <p id="m1" class="msg"></p>
+</section>
+
+<section id="s2" class="hidden">
+  <h2>2. Dónde cortar</h2>
+  <canvas id="wave" aria-label="Forma de onda con los cortes. Tocá un corte para escucharlo."></canvas>
+  <div class="row"><button id="playAll" data-accion="escuchar-todo">▶ Escuchar todo</button><button id="stopBtn" data-accion="parar">■ Parar</button></div>
+  <label class="sl" for="modo">Cómo cortar</label>
+  <select id="modo">
+    <option value="auto">En cada silencio que encuentre</option>
+    <option value="partes">En un número fijo de partes (por ejemplo, las frases de un guion)</option>
+  </select>
+  <div id="partesBox" class="hidden"><label class="sl" for="partes">Cantidad de partes</label><input id="partes" type="number" min="1" max="500" value="10"></div>
+  <label class="sl" for="sens">Sensibilidad: <b id="sensV"></b>. Más alto corta también en pausas suaves; más bajo, solo en silencios profundos.</label>
+  <input id="sens" type="range" min="5" max="80" step="1" value="30">
+  <label class="sl" for="sil">Silencio mínimo para cortar: <b id="silV"></b></label>
+  <input id="sil" type="range" min="0.1" max="2" step="0.05" value="0.35">
+  <label class="sl" for="mar">Margen que se deja antes y después de cada corte: <b id="marV"></b></label>
+  <input id="mar" type="range" min="0" max="0.5" step="0.01" value="0.08">
+  <div class="row"><button id="recut" class="sky" data-accion="volver-a-cortar">Volver a cortar</button></div>
+  <p id="m2" class="msg"></p>
+</section>
+
+<section id="s3" class="hidden">
+  <h2>3. Los cortes</h2>
+  <p class="small soft">Tocá ▶ para escuchar. El nombre y el texto quedan guardados en el manifiesto, para vos o para una IA.</p>
+  <div id="list"></div>
+</section>
+
+<section id="s4" class="hidden">
+  <h2>4. Bajar</h2>
+  <div class="row">
+    <button id="dlZip" class="pri" data-accion="bajar-zip">Bajar todos los cortes (ZIP)</button>
+    <button id="dlMan" data-accion="bajar-manifiesto">Bajar el manifiesto (JSON)</button>
+    <label class="btn" data-accion="importar-manifiesto">Importar un manifiesto<input id="manIn" type="file" accept=".json,application/json"></label>
+  </div>
+  <h2 style="margin-top:18px">Audio armado</h2>
+  <p class="small soft">Une los cortes en orden, usando tus reemplazos donde los haya.</p>
+  <label class="sl" for="pausa">Silencio entre cortes</label>
+  <select id="pausa">
+    <option value="original">El mismo que tenía el audio original</option>
+    <option value="0.3">0,3 segundos</option>
+    <option value="0.5">0,5 segundos</option>
+    <option value="1">1 segundo</option>
+    <option value="0">Sin silencio</option>
+  </select>
+  <label class="sl"><input id="niv" type="checkbox"> Emparejar el volumen de los cortes</label>
+  <div class="row">
+    <button id="mkWav" data-accion="armar-wav">Armar y bajar WAV</button>
+    <button id="mkMp3" class="sky" data-accion="armar-mp3">Armar y bajar MP3</button>
+  </div>
+  <audio id="outAu" controls class="hidden"></audio>
+  <p id="m4" class="msg"></p>
+  <div class="row"><button id="reset" data-accion="empezar-de-cero">Empezar de cero</button></div>
+</section>
+
+<section id="ia">
+  <h2>Para IAs</h2>
+  <p class="small soft">Una IA puede usar esta página de tres formas. Las tres usan el mismo manifiesto JSON.</p>
+  <details>
+    <summary>1. Desde el navegador, con JavaScript</summary>
+    <pre>// Todo devuelve promesas con JSON simple
+await cortador.cargarURL("https://.../audio.mp3")        // o cargarBase64(base64, "nombre.mp3")
+await cortador.cortar({sensibilidad:30, silencio_min:0.35, margen:0.08, partes:0})
+cortador.manifiesto()                                     // estado completo
+await cortador.etiquetar(3, {etiqueta:"Gancho", texto:"..."})
+await cortador.ajustar(3, {inicio:4.2, fin:7.3})
+await cortador.unir(3)  /  await cortador.borrar(3)
+await cortador.reemplazarURL(3, "https://.../eleven.mp3") // o reemplazarBase64(3, b64, "voz.mp3")
+await cortador.quitarReemplazo(3)
+await cortador.segmentoBase64(3)                          // WAV del corte en base64
+await cortador.armar({pausa:"original", nivelar:false, formato:"wav", bajar:false}) // {base64, duracion}
+await cortador.aplicarManifiesto(json)                    // usa cortes, nombres y textos de otro lado
+cortador.descargarZip()</pre>
+    <p class="small soft">Cada cambio dispara el evento <code>cortador:cambio</code> en <code>document</code>, con el manifiesto en <code>detail</code>. Los botones tienen <code>data-accion</code> para encontrarlos fácil.</p>
+  </details>
+  <details>
+    <summary>2. Con un link</summary>
+    <p class="small soft">Parámetros: <code>?audio=</code> (link al archivo), <code>sensibilidad</code>, <code>silencio</code>, <code>margen</code>, <code>partes</code> y <code>manifiesto=</code> (link a un JSON). El sitio del archivo tiene que permitir que otras páginas lo lean.</p>
+  </details>
+  <details>
+    <summary>3. Sin navegador, con cortador.py</summary>
+    <p class="small soft">El mismo corte en la terminal, con Python y ffmpeg: <code>python3 cortador.py cortar audio.mp3 -o cortes/</code>. Está junto a esta página, con instrucciones en PARA-IAS.md.</p>
+  </details>
+  <details id="estadoBox">
+    <summary>Estado actual (manifiesto)</summary>
+    <pre id="estado-json">{}</pre>
+  </details>
+</section>
+<audio id="player" class="hidden"></audio>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/lamejs@1.2.1/lame.min.js';document.body.appendChild(s)"></script>
+<script id="nucleo">
+/* Cortador de audio por silencios · núcleo v2.0.0 (QueClickeo)
+   Mismo algoritmo que cortador.py. Sin dependencias: corre en el navegador y en Node.
+   Este archivo se copia tal cual dentro de index.html (bloque <script id="nucleo">). */
+const Nucleo = (() => {
+  const VERSION = "2.0.0";
+  const FORMATO = "cortador-de-audio/1";
+  const PASO = 0.02; // cuadros de 20 ms
+  const AJUSTES = { sensibilidad: 30, silencio_min: 0.35, margen: 0.08, voz_min: 0.12, partes: 0 };
+
+  const r3 = v => Math.round(v * 1000) / 1000;
+
+  function ajustes(o) {
+    const a = Object.assign({}, AJUSTES);
+    for (const k of Object.keys(AJUSTES)) if (o && o[k] != null && o[k] !== "" && isFinite(+o[k])) a[k] = +o[k];
+    a.sensibilidad = Math.min(95, Math.max(1, a.sensibilidad));
+    a.silencio_min = Math.min(10, Math.max(0.04, a.silencio_min));
+    a.margen = Math.min(1, Math.max(0, a.margen));
+    a.voz_min = Math.min(5, Math.max(0, a.voz_min));
+    a.partes = Math.max(0, Math.round(a.partes));
+    return a;
+  }
+
+  /* --- WAV propio (PCM 8/16/24/32, float 32/64, mu-law, A-law); null si no es WAV --- */
+  function leerWav(buf) {
+    const v = new DataView(buf);
+    if (buf.byteLength < 44 || v.getUint32(0) !== 0x52494646 || v.getUint32(8) !== 0x57415645) return null;
+    let p = 12, fmt = null;
+    while (p + 8 <= buf.byteLength) {
+      const id = String.fromCharCode(v.getUint8(p), v.getUint8(p + 1), v.getUint8(p + 2), v.getUint8(p + 3));
+      let len = v.getUint32(p + 4, true);
+      if (id === "fmt ") {
+        let tag = v.getUint16(p + 8, true);
+        const ch = v.getUint16(p + 10, true), rate = v.getUint32(p + 12, true), bits = v.getUint16(p + 22, true);
+        if (tag === 0xFFFE && len >= 40) tag = v.getUint16(p + 32, true);
+        fmt = { tag, ch, rate, bits };
+      } else if (id === "data" && fmt) {
+        len = Math.min(len, buf.byteLength - p - 8);
+        const { tag, ch, rate, bits } = fmt, bps = bits / 8, n = Math.floor(len / (bps * ch)), out = new Float32Array(n);
+        let o = p + 8;
+        const leer = () => {
+          let x;
+          if (tag === 3) x = bits === 64 ? v.getFloat64(o, true) : v.getFloat32(o, true);
+          else if (tag === 7 || tag === 6) {
+            const b = v.getUint8(o);
+            if (tag === 7) { const u = ~b & 255, e = (u >> 4) & 7, m = u & 15; const s = (((m << 3) + 132) << e) - 132; x = (u & 0x80 ? -s : s) / 32768; }
+            else { let a = b ^ 0x55, t = (a & 15) << 4; const seg = (a & 0x70) >> 4; t = seg === 0 ? t + 8 : seg === 1 ? t + 0x108 : (t + 0x108) << (seg - 1); x = (a & 0x80 ? t : -t) / 32768; }
+          }
+          else if (bits === 8) x = (v.getUint8(o) - 128) / 128;
+          else if (bits === 16) x = v.getInt16(o, true) / 32768;
+          else if (bits === 24) { let s = v.getUint8(o) | (v.getUint8(o + 1) << 8) | (v.getUint8(o + 2) << 16); if (s & 0x800000) s -= 0x1000000; x = s / 8388608; }
+          else if (bits === 32) x = v.getInt32(o, true) / 2147483648;
+          else throw new Error("WAV de " + bits + " bits no soportado");
+          o += bps; return x;
+        };
+        if (![1, 3, 6, 7].includes(tag)) return null;
+        for (let i = 0; i < n; i++) { let s = 0; for (let c = 0; c < ch; c++) s += leer(); out[i] = s / ch; }
+        return { datos: out, frecuencia: rate };
+      }
+      p += 8 + len + (len & 1);
+    }
+    return null;
+  }
+
+  function escribirWav(x, rate) {
+    const n = x.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, x[i])); v.setInt16(44 + i * 2, s < 0 ? Math.round(s * 32768) : Math.round(s * 32767), true); }
+    return b;
+  }
+
+  /* --- energía por cuadro, en dB --- */
+  function cuadros(x, rate) {
+    const hop = Math.floor(rate * PASO + 0.5), m = Math.floor(x.length / hop), db = new Float64Array(m);
+    for (let f = 0; f < m; f++) { let s = 0; for (let i = f * hop; i < (f + 1) * hop; i++) s += x[i] * x[i]; db[f] = 10 * Math.log10(s / hop + 1e-12); }
+    return { db, hop };
+  }
+  function percentil(a, p) { const s = Array.from(a).sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; }
+
+  /* --- el corte: devuelve segmentos en segundos --- */
+  function detectar(x, rate, opciones) {
+    const a = ajustes(opciones), { db, hop } = cuadros(x, rate);
+    const vacio = { ajustes: a, umbral_db: null, segmentos: [] };
+    if (!db.length) return vacio;
+    const lo = percentil(db, 0.10), hi = percentil(db, 0.95), thr = lo + (a.sensibilidad / 100) * (hi - lo);
+    let first = -1; for (let f = 0; f < db.length; f++) if (db[f] > thr) { first = f; break; }
+    if (first < 0) return Object.assign(vacio, { umbral_db: r3(thr) });
+    let last = db.length - 1; while (db[last] <= thr) last--;
+    const minGap = Math.max(1, Math.round(a.silencio_min / PASO));
+    let gaps = []; let s = -1;
+    for (let f = first; f <= last + 1; f++) {
+      const quiet = f <= last && db[f] <= thr;
+      if (quiet) { if (s < 0) s = f; } else if (s >= 0) { if (f - s >= minGap) gaps.push([s, f]); s = -1; }
+    }
+    if (a.partes > 0) {
+      gaps = gaps.map((g, i) => [g[0], g[1], i]).sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]) || p[2] - q[2])
+        .slice(0, a.partes - 1).sort((p, q) => p[0] - q[0]).map(g => [g[0], g[1]]);
+    }
+    const tramos = []; let ini = first;
+    for (const g of gaps) { tramos.push([ini, g[0]]); ini = g[1]; }
+    tramos.push([ini, last + 1]);
+    const pad = Math.round(a.margen * rate), segs = [];
+    for (let i = 0; i < tramos.length; i++) {
+      const [f0, f1] = tramos[i];
+      if (a.partes === 0 && (f1 - f0) * PASO < a.voz_min) continue;
+      let i0 = f0 * hop - pad, i1 = f1 * hop + pad;
+      if (i > 0) i0 = Math.max(i0, Math.floor((tramos[i - 1][1] + f0) / 2) * hop);
+      if (i < tramos.length - 1) i1 = Math.min(i1, Math.floor((f1 + tramos[i + 1][0]) / 2) * hop);
+      i0 = Math.max(0, i0); i1 = Math.min(x.length, i1);
+      segs.push({ inicio: r3(i0 / rate), fin: r3(i1 / rate) });
+    }
+    return { ajustes: a, umbral_db: r3(thr), segmentos: segs };
+  }
+
+  /* recorta silencio al principio y al final (para reemplazos y tomas regrabadas) */
+  function recortarBordes(x, rate) {
+    const r = detectar(x, rate, { sensibilidad: 25, silencio_min: 10, margen: 0.05, voz_min: 0, partes: 1 });
+    if (!r.segmentos.length) return x;
+    const g = r.segmentos[0];
+    return x.slice(Math.round(g.inicio * rate), Math.round(g.fin * rate));
+  }
+
+  function tramo(x, rate, inicio, fin) { return x.slice(Math.max(0, Math.round(inicio * rate)), Math.min(x.length, Math.round(fin * rate))); }
+
+  function nivelar(x, objetivoDb) {
+    let s = 0, pk = 0; for (let i = 0; i < x.length; i++) { s += x[i] * x[i]; const a = Math.abs(x[i]); if (a > pk) pk = a; }
+    if (!x.length || s === 0) return x;
+    const rms = Math.sqrt(s / x.length); let g = Math.pow(10, (objetivoDb == null ? -20 : objetivoDb) / 20) / rms;
+    if (pk * g > 0.98) g = 0.98 / pk;
+    const y = new Float32Array(x.length); for (let i = 0; i < x.length; i++) y[i] = x[i] * g; return y;
+  }
+
+  function remuestrear(x, de, a) {
+    if (de === a) return x;
+    const n = Math.round(x.length * a / de), y = new Float32Array(n), k = de / a;
+    for (let i = 0; i < n; i++) { const t = i * k, j = Math.floor(t), f = t - j; y[i] = (x[j] || 0) * (1 - f) + (x[j + 1] || 0) * f; }
+    return y;
+  }
+
+  /* une los segmentos (con reemplazos) en un solo audio.
+     piezas: [{datos:Float32Array}], pausas: array de segundos entre pieza i e i+1 */
+  function unir(piezas, pausas, rate) {
+    let n = 0; piezas.forEach((p, i) => { n += p.length + (i < piezas.length - 1 ? Math.round(Math.max(0, pausas[i] || 0) * rate) : 0); });
+    const y = new Float32Array(n); let o = 0;
+    piezas.forEach((p, i) => { y.set(p, o); o += p.length; if (i < piezas.length - 1) o += Math.round(Math.max(0, pausas[i] || 0) * rate); });
+    return y;
+  }
+
+  function slug(s) {
+    return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  }
+  function nombreArchivo(seg, ext) {
+    const n = String(seg.n).padStart(2, "0"), e = slug(seg.etiqueta);
+    return "segmentos/" + n + (e ? "-" + e : "") + "." + (ext || "wav");
+  }
+
+  function manifiesto(info) {
+    // info: {nombre, duracion, frecuencia, ajustes, umbral_db, segmentos:[{inicio,fin,etiqueta,texto,reemplazo}], herramienta}
+    const segs = (info.segmentos || []).map((s, i) => {
+      const seg = { n: i + 1, inicio: r3(s.inicio), fin: r3(s.fin), duracion: r3(s.fin - s.inicio), etiqueta: s.etiqueta || "", texto: s.texto || "" };
+      seg.archivo = nombreArchivo(seg, "wav");
+      seg.reemplazo = s.reemplazo || null;
+      return seg;
+    });
+    return {
+      formato: FORMATO, version: VERSION, herramienta: info.herramienta || "pagina",
+      creado: new Date().toISOString(),
+      audio: { nombre: info.nombre || "audio", duracion: r3(info.duracion || 0), frecuencia: info.frecuencia || 44100 },
+      ajustes: ajustes(info.ajustes), umbral_db: info.umbral_db == null ? null : info.umbral_db,
+      segmentos: segs
+    };
+  }
+
+  function validarManifiesto(m) {
+    if (!m || typeof m !== "object") throw new Error("El manifiesto no es un objeto JSON.");
+    if (!Array.isArray(m.segmentos)) throw new Error("Al manifiesto le falta la lista 'segmentos'.");
+    return m.segmentos.map((s, i) => {
+      const a = +s.inicio, b = +s.fin;
+      if (!isFinite(a) || !isFinite(b) || b <= a) throw new Error("El segmento " + (i + 1) + " tiene inicio y fin inválidos.");
+      return { inicio: a, fin: b, etiqueta: String(s.etiqueta || ""), texto: String(s.texto || ""), reemplazo: s.reemplazo || null };
+    }).sort((p, q) => p.inicio - q.inicio);
+  }
+
+  /* --- ZIP sin compresión (para bajar todos los cortes juntos) --- */
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(d) { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(archivos) {
+    const enc = new TextEncoder(), partes = [], central = []; let off = 0;
+    for (const f of archivos) {
+      const nom = enc.encode(f.nombre), d = f.datos instanceof Uint8Array ? f.datos : new Uint8Array(f.datos), c = crc32(d);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, c, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true);
+      h.setUint16(26, nom.length, true); h.setUint16(28, 0, true);
+      partes.push(new Uint8Array(h.buffer), nom, d);
+      const ce = new DataView(new ArrayBuffer(46));
+      ce.setUint32(0, 0x02014b50, true); ce.setUint16(4, 20, true); ce.setUint16(6, 20, true); ce.setUint16(8, 0x0800, true); ce.setUint16(10, 0, true);
+      ce.setUint16(12, 0, true); ce.setUint16(14, 0x21, true); ce.setUint32(16, c, true); ce.setUint32(20, d.length, true); ce.setUint32(24, d.length, true);
+      ce.setUint16(28, nom.length, true); ce.setUint32(42, off, true);
+      central.push(new Uint8Array(ce.buffer), nom);
+      off += 30 + nom.length + d.length;
+    }
+    const tam = central.reduce((s, p) => s + p.length, 0), fin = new DataView(new ArrayBuffer(22));
+    fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, archivos.length, true); fin.setUint16(10, archivos.length, true);
+    fin.setUint32(12, tam, true); fin.setUint32(16, off, true);
+    const todo = partes.concat(central, [new Uint8Array(fin.buffer)]), out = new Uint8Array(todo.reduce((s, p) => s + p.length, 0));
+    let o = 0; for (const p of todo) { out.set(p, o); o += p.length; } return out;
+  }
+
+  return { VERSION, FORMATO, AJUSTES, ajustes, leerWav, escribirWav, cuadros, detectar, recortarBordes, tramo, nivelar, remuestrear, unir, slug, nombreArchivo, manifiesto, validarManifiesto, zip, crc32 };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = Nucleo;
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const RATE = 44100;
+let ctx = null;
+const getCtx = () => { if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; try { ctx = new C({ sampleRate: RATE }); } catch (e) { ctx = new C(); } } return ctx; };
+
+/* estado */
+const S = { nombre: "", datos: null, rate: RATE, ajustes: Nucleo.ajustes(), umbral_db: null, segs: [], editado: false, sel: -1, archivo: null };
+
+/* ---------- guardado en este navegador ---------- */
+let dbp = null;
+function db() { if (dbp) return dbp; dbp = new Promise(res => { try { const r = indexedDB.open("cortador-audio-v2", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }); return dbp; }
+async function put(k, v) { const d = await db(); if (!d) return; try { await new Promise((ok, ko) => { const t = d.transaction("f", "readwrite"); v == null ? t.objectStore("f").delete(k) : t.objectStore("f").put(v, k); t.oncomplete = ok; t.onerror = ko; }); } catch (e) {} }
+async function get(k) { const d = await db(); if (!d) return null; try { return await new Promise(ok => { const r = d.transaction("f").objectStore("f").get(k); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+let saveT = null;
+function guardarPronto() { clearTimeout(saveT); saveT = setTimeout(guardarYa, 400); }
+async function guardarYa() {
+  if (!S.datos) return;
+  const segs = S.segs.map(s => ({ inicio: s.inicio, fin: s.fin, etiqueta: s.etiqueta, texto: s.texto, reemplazo: s.reemplazo ? { nombre: s.reemplazo.nombre, datos: s.reemplazo.datos, rate: s.reemplazo.rate } : null }));
+  await put("sesion", { nombre: S.nombre, ajustes: S.ajustes, umbral_db: S.umbral_db, editado: S.editado, segs, archivo: S.archivo });
+}
+
+/* ---------- audio ---------- */
+async function decodificar(buf) {
+  const w = Nucleo.leerWav(buf);
+  if (w) return w;
+  const c = getCtx();
+  const ab = await new Promise((ok, ko) => { const p = c.decodeAudioData(buf.slice(0), ok, ko); if (p && p.then) p.then(ok, ko); });
+  const n = ab.length, out = new Float32Array(n);
+  for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) out[i] += d[i] / ab.numberOfChannels; }
+  return { datos: out, frecuencia: ab.sampleRate };
+}
+let fuente = null;
+function parar() { if (fuente) { try { fuente.stop(); } catch (e) {} fuente = null; } }
+function sonar(x, rate, alTerminar) {
+  parar(); const c = getCtx(); if (c.state === "suspended") c.resume();
+  const b = c.createBuffer(1, Math.max(1, x.length), rate); b.copyToChannel ? b.copyToChannel(x, 0) : b.getChannelData(0).set(x);
+  const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.onended = () => { if (fuente === s) fuente = null; if (alTerminar) alTerminar(); }; s.start(); fuente = s;
+}
+const tramoDe = s => Nucleo.tramo(S.datos, S.rate, s.inicio, s.fin);
+const piezaDe = s => s.reemplazo ? Nucleo.remuestrear(s.reemplazo.datos, s.reemplazo.rate, S.rate) : tramoDe(s);
+function bajar(blob, nombre) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+function aMp3(x, rate) {
+  if (typeof lamejs === "undefined") throw new Error("No cargó el codificador de MP3. Recargá la página con conexión, o bajá WAV.");
+  const enc = new lamejs.Mp3Encoder(1, rate, 160), s = new Int16Array(x.length);
+  for (let i = 0; i < x.length; i++) { const v = Math.max(-1, Math.min(1, x[i])); s[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+  const ch = []; for (let i = 0; i < s.length; i += 1152) { const b = enc.encodeBuffer(s.subarray(i, i + 1152)); if (b.length) ch.push(new Uint8Array(b)); }
+  const e = enc.flush(); if (e.length) ch.push(new Uint8Array(e)); return new Blob(ch, { type: "audio/mpeg" });
+}
+const b64 = buf => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const desdeB64 = t => { const s = atob(String(t).replace(/^data:[^,]*,/, "")); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+const seg2 = v => (Math.round(v * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " s";
+
+/* ---------- cargar ---------- */
+function msg(id, t, k) { const e = $(id); e.textContent = t || ""; e.className = "msg" + (k ? " " + k : ""); }
+async function cargarBuffer(buf, nombre, opciones) {
+  msg("m1", "Leyendo el audio…");
+  let a;
+  try { a = await decodificar(buf); } catch (e) { msg("m1", "No pude leer ese archivo. Probá con MP3 o WAV.", "err"); throw new Error("No se pudo decodificar el audio"); }
+  if (!a.datos.length) { msg("m1", "El archivo no tiene sonido.", "err"); throw new Error("Audio vacío"); }
+  parar();
+  S.nombre = nombre || "audio"; S.datos = a.datos; S.rate = a.frecuencia; S.segs = []; S.editado = false; S.sel = -1;
+  S.archivo = new Blob([buf]);
+  await put("audio", S.archivo); await put("sesion", null);
+  msg("m1", "Listo: " + S.nombre + " (" + seg2(S.datos.length / S.rate) + ").", "ok");
+  ["s2", "s3", "s4"].forEach(i => $(i).classList.remove("hidden"));
+  if (opciones) leerAjustes(opciones);
+  cortar();
+  return manifiesto();
+}
+
+function leerAjustes(o) {
+  const a = Nucleo.ajustes(Object.assign({}, S.ajustes, o || {}));
+  S.ajustes = a;
+  $("sens").value = a.sensibilidad; $("sil").value = a.silencio_min; $("mar").value = a.margen;
+  $("modo").value = a.partes > 0 ? "partes" : "auto"; if (a.partes > 0) $("partes").value = a.partes;
+  pintarAjustes();
+}
+function ajustesDeLaPantalla() {
+  return Nucleo.ajustes({ sensibilidad: +$("sens").value, silencio_min: +$("sil").value, margen: +$("mar").value, voz_min: S.ajustes.voz_min, partes: $("modo").value === "partes" ? +$("partes").value || 1 : 0 });
+}
+function pintarAjustes() {
+  $("sensV").textContent = $("sens").value; $("silV").textContent = seg2(+$("sil").value); $("marV").textContent = seg2(+$("mar").value);
+  $("partesBox").classList.toggle("hidden", $("modo").value !== "partes");
+}
+
+function cortar() {
+  if (!S.datos) return;
+  S.ajustes = ajustesDeLaPantalla();
+  const r = Nucleo.detectar(S.datos, S.rate, S.ajustes);
+  S.umbral_db = r.umbral_db;
+  S.segs = r.segmentos.map(s => ({ inicio: s.inicio, fin: s.fin, etiqueta: "", texto: "", reemplazo: null }));
+  S.editado = false; S.sel = -1;
+  msg("m2", S.segs.length ? "Encontré " + S.segs.length + (S.segs.length === 1 ? " corte." : " cortes.") + (S.ajustes.partes && S.segs.length < S.ajustes.partes ? " No había silencios para más partes: probá subir la sensibilidad o bajar el silencio mínimo." : "") : "No encontré sonido para cortar. Probá subir la sensibilidad.", S.segs.length ? "" : "err");
+  todo();
+}
+
+/* ---------- dibujar ---------- */
+function onda() {
+  const cv = $("wave"), dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 600, h = cv.clientHeight || 120;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (!S.datos) return;
+  const dur = S.datos.length / S.rate;
+  S.segs.forEach((s, i) => { g.fillStyle = i === S.sel ? "rgba(143,211,255,.35)" : (i % 2 ? "rgba(255,92,138,.18)" : "rgba(143,211,255,.16)"); g.fillRect(s.inicio / dur * w, 0, Math.max(1, (s.fin - s.inicio) / dur * w), h); });
+  const x = S.datos, step = x.length / w; g.fillStyle = "#b9d3ea";
+  for (let px = 0; px < w; px++) { let mn = 0, mx = 0; const a = Math.floor(px * step), b = Math.min(x.length, Math.floor((px + 1) * step)); for (let i = a; i < b; i += 4) { const v = x[i]; if (v < mn) mn = v; if (v > mx) mx = v; } g.fillRect(px, h / 2 - mx * h / 2, 1, Math.max(1, (mx - mn) * h / 2)); }
+  g.font = "12px system-ui"; g.fillStyle = "#ffffff";
+  S.segs.forEach((s, i) => { const px = s.inicio / dur * w; if ((s.fin - s.inicio) / dur * w > 14) g.fillText(String(i + 1), px + 3, 13); });
+}
+
+function lista() {
+  const L = $("list"); L.innerHTML = "";
+  S.segs.forEach((s, i) => {
+    const n = i + 1, d = document.createElement("div");
+    d.className = "seg" + (i % 2 ? " alt" : "") + (i === S.sel ? " sel" : ""); d.id = "seg-" + n; d.dataset.n = n;
+    d.innerHTML = `<div class="hd"><span><b>Corte ${n}</b>${s.reemplazo ? '<span class="badge">reemplazado</span>' : ""}</span><span>${seg2(s.inicio)} a ${seg2(s.fin)} · ${seg2(s.fin - s.inicio)}</span></div>
+      <div class="row"><button data-accion="escuchar" data-n="${n}">▶ Escuchar</button>${s.reemplazo ? `<button data-accion="escuchar-original" data-n="${n}">▶ Original</button>` : ""}
+      <button data-accion="regrabar" data-n="${n}">● Regrabar con mi voz</button>
+      <label class="btn" data-accion="reemplazar-archivo">Reemplazar con un archivo<input type="file" accept="audio/*,video/*" data-n="${n}" class="repIn"></label>
+      ${s.reemplazo ? `<button data-accion="quitar-reemplazo" data-n="${n}">Quitar reemplazo</button>` : ""}</div>
+      <div class="grid"><input type="text" placeholder="Nombre (ej. Gancho)" aria-label="Nombre del corte ${n}" value="" data-campo="etiqueta" data-n="${n}">
+      <textarea placeholder="Texto o nota de este corte" aria-label="Texto del corte ${n}" data-campo="texto" data-n="${n}"></textarea></div>
+      <details><summary>Ajustar, unir o borrar</summary>
+        <div class="adj"><label>Empieza (s)<input type="number" step="0.01" min="0" value="${s.inicio}" data-campo="inicio" data-n="${n}"></label>
+        <label>Termina (s)<input type="number" step="0.01" min="0" value="${s.fin}" data-campo="fin" data-n="${n}"></label>
+        ${n < S.segs.length ? `<button data-accion="unir" data-n="${n}">Unir con el siguiente</button>` : ""}
+        <button data-accion="borrar" data-n="${n}">Borrar este corte</button>
+        <button data-accion="bajar-corte" data-n="${n}">Bajar este corte</button></div></details>
+      <p class="msg" id="mseg-${n}"></p>`;
+    d.querySelector('[data-campo="etiqueta"]').value = s.etiqueta;
+    d.querySelector('[data-campo="texto"]').value = s.texto;
+    L.appendChild(d);
+  });
+}
+
+function manifiesto() {
+  return Nucleo.manifiesto({ nombre: S.nombre, duracion: S.datos ? S.datos.length / S.rate : 0, frecuencia: S.rate, ajustes: S.ajustes, umbral_db: S.umbral_db, herramienta: "pagina",
+    segmentos: S.segs.map((s, i) => ({ inicio: s.inicio, fin: s.fin, etiqueta: s.etiqueta, texto: s.texto, reemplazo: s.reemplazo ? "reemplazos/" + String(i + 1).padStart(2, "0") + ".wav" : null })) });
+}
+function estado() {
+  const m = manifiesto();
+  $("estado-json").textContent = JSON.stringify(m, null, 2);
+  $("topNom").textContent = S.datos ? S.nombre + " · " + seg2(S.datos.length / S.rate) : "Sin audio cargado";
+  $("topCnt").textContent = S.datos ? S.segs.length + " cortes" + (S.segs.some(s => s.reemplazo) ? " · " + S.segs.filter(s => s.reemplazo).length + " reemplazados" : "") : "";
+  $("recut").textContent = S.editado ? "Volver a cortar (se pierden nombres y reemplazos)" : "Volver a cortar";
+  document.dispatchEvent(new CustomEvent("cortador:cambio", { detail: m }));
+  return m;
+}
+function todo() { onda(); lista(); estado(); guardarPronto(); }
+function marcarEditado() { S.editado = true; estado(); guardarPronto(); }
+
+/* ---------- grabar con el micrófono ---------- */
+let stream = null, rec = null, recBtn = null, recT0 = 0, recTick = null;
+async function grabar(btn, alTerminar, msgId) {
+  if (rec) { const d = rec._done; try { rec.stop(); } catch (e) {} await d; return; }
+  parar();
+  if (!navigator.mediaDevices || !window.MediaRecorder) { msg(msgId, "Este navegador no deja grabar. Probá en Chrome.", "err"); return; }
+  if (!stream) {
+    msg(msgId, "Si el navegador pregunta por el micrófono, tocá Permitir.");
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { msg(msgId, e && e.name === "NotAllowedError" ? "El micrófono está bloqueado. Habilitalo en el ícono a la izquierda de la dirección y volvé a probar." : "No encontré el micrófono.", "err"); return; }
+  }
+  const tipos = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+  const tipo = tipos.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+  const trozos = [];
+  try { rec = tipo ? new MediaRecorder(stream, { mimeType: tipo }) : new MediaRecorder(stream); } catch (e) { msg(msgId, "No pude empezar a grabar.", "err"); return; }
+  rec.ondataavailable = ev => { if (ev.data && ev.data.size) trozos.push(ev.data); };
+  rec._done = new Promise(res => { rec.onstop = res; });
+  const texto = btn.textContent; recBtn = btn; btn.classList.add("rec"); recT0 = Date.now();
+  const upd = () => { btn.textContent = "■ Parar (" + Math.floor((Date.now() - recT0) / 1000) + " s)"; }; upd(); recTick = setInterval(upd, 500);
+  msg(msgId, "Grabando. Tocá Parar cuando termines.");
+  rec.start();
+  rec._done.then(async () => {
+    clearInterval(recTick); btn.classList.remove("rec"); btn.textContent = texto;
+    const blob = new Blob(trozos, { type: rec.mimeType || tipo || "audio/webm" }); rec = null; recBtn = null;
+    if (blob.size < 200) { msg(msgId, "No se grabó nada. Probá de nuevo.", "err"); return; }
+    try { await alTerminar(await blob.arrayBuffer()); } catch (e) { msg(msgId, "No pude leer la grabación.", "err"); }
+  });
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && stream && !rec) { stream.getTracks().forEach(t => t.stop()); stream = null; } });
+
+/* ---------- operaciones (las usan los botones y la API) ---------- */
+function idx(n) { const i = Math.round(+n) - 1; if (!S.segs[i]) throw new Error("No hay un corte número " + n); return i; }
+async function reemplazarBuffer(n, buf, nombre, recortar) {
+  const i = idx(n), a = await decodificar(buf);
+  const datos = recortar === false ? a.datos : Nucleo.recortarBordes(a.datos, a.frecuencia);
+  S.segs[i].reemplazo = { nombre: nombre || "reemplazo", datos, rate: a.frecuencia };
+  S.sel = i; marcarEditado(); lista(); onda();
+  msg("mseg-" + (i + 1), "Reemplazado por " + (nombre || "el audio nuevo") + " (" + seg2(datos.length / a.frecuencia) + ").", "ok");
+  return manifiesto();
+}
+function armarDatos(opc) {
+  const o = Object.assign({ pausa: $("pausa").value, nivelar: $("niv").checked }, opc || {});
+  const piezas = S.segs.map(s => o.nivelar ? Nucleo.nivelar(piezaDe(s)) : piezaDe(s));
+  const pausas = S.segs.slice(0, -1).map((s, i) => o.pausa === "original" ? Math.max(0, S.segs[i + 1].inicio - s.fin) : Math.max(0, +o.pausa || 0));
+  return Nucleo.unir(piezas, pausas, S.rate);
+}
+function base(n) { return (S.nombre || "audio").replace(/\.[a-z0-9]+$/i, "").replace(/[^\w\- ]+/g, "").trim() || "audio"; }
+function zipDatos() {
+  const m = manifiesto(), arch = [];
+  S.segs.forEach((s, i) => {
+    arch.push({ nombre: m.segmentos[i].archivo, datos: new Uint8Array(Nucleo.escribirWav(tramoDe(s), S.rate)) });
+    if (s.reemplazo) arch.push({ nombre: m.segmentos[i].reemplazo, datos: new Uint8Array(Nucleo.escribirWav(s.reemplazo.datos, s.reemplazo.rate)) });
+  });
+  arch.push({ nombre: "manifiesto.json", datos: new TextEncoder().encode(JSON.stringify(m, null, 2)) });
+  return Nucleo.zip(arch);
+}
+function aplicar(m) {
+  const segs = Nucleo.validarManifiesto(m), dur = S.datos.length / S.rate;
+  S.segs = segs.filter(s => s.inicio < dur).map(s => ({ inicio: Math.max(0, s.inicio), fin: Math.min(dur, s.fin), etiqueta: s.etiqueta, texto: s.texto, reemplazo: null }));
+  if (m.ajustes) leerAjustes(m.ajustes);
+  if (m.umbral_db != null) S.umbral_db = m.umbral_db;
+  S.editado = true; S.sel = -1; todo();
+  msg("m4", "Apliqué el manifiesto: " + S.segs.length + " cortes. Los reemplazos se vuelven a cargar aparte.", "ok");
+  return manifiesto();
+}
+const hayAudio = () => { if (!S.datos) throw new Error("Primero cargá un audio"); };
+
+/* ---------- eventos de la pantalla ---------- */
+$("fileIn").addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (f) try { await cargarBuffer(await f.arrayBuffer(), f.name); } catch (er) {} });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("on"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on"); }));
+drop.addEventListener("drop", async e => { const f = e.dataTransfer.files[0]; if (f) try { await cargarBuffer(await f.arrayBuffer(), f.name); } catch (er) {} });
+$("recAll").addEventListener("click", e => grabar(e.currentTarget, buf => cargarBuffer(buf, "toma-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".webm"), "m1"));
+$("urlBtn").addEventListener("click", async () => { const u = $("urlIn").value.trim(); if (u) try { await api.cargarURL(u); } catch (e) { msg("m1", e.message, "err"); } });
+["sens", "sil", "mar", "modo", "partes"].forEach(id => $(id).addEventListener("input", () => { pintarAjustes(); if (!S.editado) { clearTimeout(cortar._t); cortar._t = setTimeout(cortar, 150); } }));
+$("recut").addEventListener("click", cortar);
+$("playAll").addEventListener("click", () => { if (S.datos) sonar(S.datos, S.rate); });
+$("stopBtn").addEventListener("click", parar);
+$("wave").addEventListener("click", e => {
+  if (!S.datos) return; const r = e.currentTarget.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * S.datos.length / S.rate;
+  const i = S.segs.findIndex(s => t >= s.inicio && t <= s.fin); if (i < 0) return;
+  S.sel = i; onda(); lista(); sonar(piezaDe(S.segs[i]), S.rate); const el = $("seg-" + (i + 1)); if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+});
+window.addEventListener("resize", () => { clearTimeout(onda._t); onda._t = setTimeout(onda, 150); });
+$("list").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-accion]"); if (!b) return;
+  const n = +b.dataset.n, i = n - 1, s = S.segs[i]; if (!s) return;
+  const a = b.dataset.accion;
+  if (a === "escuchar") { S.sel = i; onda(); sonar(piezaDe(s), S.rate); }
+  else if (a === "escuchar-original") sonar(tramoDe(s), S.rate);
+  else if (a === "regrabar") grabar(b, buf => reemplazarBuffer(n, buf, "mi voz"), "mseg-" + n);
+  else if (a === "quitar-reemplazo") await api.quitarReemplazo(n);
+  else if (a === "unir") await api.unir(n);
+  else if (a === "borrar") await api.borrar(n);
+  else if (a === "bajar-corte") bajar(new Blob([Nucleo.escribirWav(piezaDe(s), S.rate)], { type: "audio/wav" }), Nucleo.nombreArchivo({ n, etiqueta: s.etiqueta }).replace("segmentos/", ""));
+});
+$("list").addEventListener("change", async e => {
+  const t = e.target;
+  if (t.classList.contains("repIn")) { const f = t.files[0]; t.value = ""; if (f) try { await reemplazarBuffer(+t.dataset.n, await f.arrayBuffer(), f.name); } catch (er) { msg("mseg-" + t.dataset.n, "No pude leer ese archivo.", "err"); } return; }
+  const c = t.dataset.campo; if (!c) return;
+  const n = +t.dataset.n;
+  try {
+    if (c === "inicio" || c === "fin") await api.ajustar(n, { [c]: +t.value });
+    else { S.segs[n - 1][c] = t.value; marcarEditado(); }
+  } catch (er) { msg("mseg-" + n, er.message, "err"); lista(); }
+});
+$("list").addEventListener("input", e => { const t = e.target, c = t.dataset.campo; if (c === "etiqueta" || c === "texto") { S.segs[+t.dataset.n - 1][c] = t.value; marcarEditado(); } });
+$("dlZip").addEventListener("click", () => api.descargarZip());
+$("dlMan").addEventListener("click", () => { hayAudio(); bajar(new Blob([JSON.stringify(manifiesto(), null, 2)], { type: "application/json" }), base() + "-manifiesto.json"); });
+$("manIn").addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { hayAudio(); aplicar(JSON.parse(await f.text())); } catch (er) { msg("m4", er.message, "err"); } });
+$("mkWav").addEventListener("click", () => api.armar({ formato: "wav", bajar: true }).catch(er => msg("m4", er.message, "err")));
+$("mkMp3").addEventListener("click", () => api.armar({ formato: "mp3", bajar: true }).catch(er => msg("m4", er.message, "err")));
+$("reset").addEventListener("click", async () => { parar(); await put("audio", null); await put("sesion", null); location.href = location.pathname; });
+
+/* ---------- API para IAs ---------- */
+async function traer(url) { const r = await fetch(url); if (!r.ok) throw new Error("El link respondió " + r.status); return r; }
+const api = {
+  version: Nucleo.VERSION, formato: Nucleo.FORMATO,
+  async cargarURL(url, nombre) { let r; try { r = await traer(url); } catch (e) { throw new Error("No pude traer el audio del link (el sitio puede no permitirlo): " + e.message); } return cargarBuffer(await r.arrayBuffer(), nombre || decodeURIComponent(url.split("?")[0].split("/").pop() || "audio")); },
+  async cargarBase64(texto, nombre) { return cargarBuffer(desdeB64(texto), nombre || "audio"); },
+  async cortar(ajustes) { hayAudio(); leerAjustes(ajustes || {}); cortar(); return manifiesto(); },
+  manifiesto() { return manifiesto(); },
+  segmentos() { return manifiesto().segmentos; },
+  async aplicarManifiesto(m) { hayAudio(); return aplicar(typeof m === "string" ? JSON.parse(m) : m); },
+  async etiquetar(n, o) { hayAudio(); const i = idx(n); if (o && o.etiqueta != null) S.segs[i].etiqueta = String(o.etiqueta); if (o && o.texto != null) S.segs[i].texto = String(o.texto); marcarEditado(); lista(); return manifiesto(); },
+  async ajustar(n, o) {
+    hayAudio(); const i = idx(n), s = S.segs[i], dur = S.datos.length / S.rate;
+    const a = o && o.inicio != null ? +o.inicio : s.inicio, b = o && o.fin != null ? +o.fin : s.fin;
+    if (!(a >= 0 && b > a && a < dur)) throw new Error("Inicio y fin no son válidos para el corte " + n);
+    s.inicio = Math.round(a * 1000) / 1000; s.fin = Math.round(Math.min(b, dur) * 1000) / 1000;
+    S.segs.sort((p, q) => p.inicio - q.inicio); marcarEditado(); lista(); onda(); return manifiesto();
+  },
+  async unir(n) { hayAudio(); const i = idx(n); if (!S.segs[i + 1]) throw new Error("El corte " + n + " es el último"); const a = S.segs[i], b = S.segs[i + 1];
+    S.segs.splice(i, 2, { inicio: a.inicio, fin: b.fin, etiqueta: a.etiqueta || b.etiqueta, texto: [a.texto, b.texto].filter(Boolean).join(" "), reemplazo: null }); marcarEditado(); lista(); onda(); return manifiesto(); },
+  async borrar(n) { hayAudio(); S.segs.splice(idx(n), 1); S.sel = -1; marcarEditado(); lista(); onda(); return manifiesto(); },
+  async reemplazarURL(n, url, nombre) { hayAudio(); const r = await traer(url); return reemplazarBuffer(n, await r.arrayBuffer(), nombre || url.split("?")[0].split("/").pop()); },
+  async reemplazarBase64(n, texto, nombre, recortar) { hayAudio(); return reemplazarBuffer(n, desdeB64(texto), nombre, recortar); },
+  async quitarReemplazo(n) { hayAudio(); S.segs[idx(n)].reemplazo = null; marcarEditado(); lista(); return manifiesto(); },
+  async segmentoBase64(n, o) { hayAudio(); const s = S.segs[idx(n)]; const x = o && o.original ? tramoDe(s) : piezaDe(s); return b64(Nucleo.escribirWav(x, S.rate)); },
+  async armar(o) {
+    hayAudio(); o = Object.assign({ formato: "wav", bajar: false }, o || {});
+    const x = armarDatos(o), blob = o.formato === "mp3" ? aMp3(x, S.rate) : new Blob([Nucleo.escribirWav(x, S.rate)], { type: "audio/wav" });
+    const au = $("outAu"); au.src = URL.createObjectURL(blob); au.classList.remove("hidden");
+    msg("m4", "Audio armado: " + seg2(x.length / S.rate) + ".", "ok");
+    if (o.bajar) bajar(blob, base() + "-armado." + (o.formato === "mp3" ? "mp3" : "wav"));
+    return { formato: o.formato, duracion: Math.round(x.length / S.rate * 1000) / 1000, bytes: blob.size, base64: o.bajar ? null : b64(await blob.arrayBuffer()) };
+  },
+  async zipBase64() { hayAudio(); return b64(zipDatos()); },
+  descargarZip() { hayAudio(); bajar(new Blob([zipDatos()], { type: "application/zip" }), base() + "-cortes.zip"); return true; },
+  parar() { parar(); return true; }
+};
+window.cortador = api;
+
+/* ---------- al abrir ---------- */
+pintarAjustes(); estado();
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const opc = {}; [["sensibilidad", "sensibilidad"], ["silencio", "silencio_min"], ["silencio_min", "silencio_min"], ["margen", "margen"], ["partes", "partes"]].forEach(([k, v]) => { if (q.get(k) != null) opc[v] = q.get(k); });
+  if (q.get("ia") != null) $("estadoBox").open = true;
+  try {
+    if (q.get("audio")) { await api.cargarURL(q.get("audio")); if (Object.keys(opc).length) await api.cortar(opc); }
+    else {
+      const blob = await get("audio"), ses = await get("sesion");
+      if (blob) {
+        const a = await decodificar(await blob.arrayBuffer());
+        S.datos = a.datos; S.rate = a.frecuencia; S.archivo = blob; S.nombre = (ses && ses.nombre) || "audio";
+        ["s2", "s3", "s4"].forEach(i => $(i).classList.remove("hidden"));
+        if (ses) { leerAjustes(ses.ajustes); S.umbral_db = ses.umbral_db; S.editado = !!ses.editado; S.segs = ses.segs || []; todo(); }
+        else { leerAjustes(opc); cortar(); }
+        msg("m1", "Recuperé el último audio que cargaste: " + S.nombre + ".", "ok");
+      } else if (Object.keys(opc).length) leerAjustes(opc);
+    }
+    if (q.get("manifiesto") && S.datos) { const r = await traer(q.get("manifiesto")); aplicar(await r.json()); }
+  } catch (e) { msg("m1", e.message, "err"); }
+  document.dispatchEvent(new CustomEvent("cortador:listo", { detail: manifiesto() }));
+  window.cortadorListo = true;
+})();
+}
+</script>
+</body>
+</html>
